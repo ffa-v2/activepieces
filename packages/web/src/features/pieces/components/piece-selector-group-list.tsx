@@ -14,6 +14,7 @@ import { t } from 'i18next';
 import {
   EyeOffIcon,
   GripVerticalIcon,
+  PinIcon,
   PlusIcon,
   Trash2Icon,
   XIcon,
@@ -86,9 +87,11 @@ export const PieceSelectorGroupList = ({
       rows={groupedRows({
         groups,
         showSource: !!edit && !!tab,
+        pinnable: !!edit && !tab,
         pinnedPieces: edit?.pinnedPieces ?? [],
         startsList: true,
       })}
+      edit={edit}
       {...rowProps}
     />
   );
@@ -164,14 +167,24 @@ const ListRowView = ({
           <GroupHeading title={row.title}>
             {row.source && (
               <span className="font-normal">
-                {row.source === 'pinned' ? t('Pinned') : t('Automatic')}
+                {row.source === 'pinned' ? t('Pinned') : t('Read-only')}
               </span>
             )}
           </GroupHeading>
         </div>
       );
     case 'piece':
-      return <PieceRow step={row.step} {...rowProps} />;
+      return (
+        <PieceRow
+          step={row.step}
+          {...rowProps}
+          trailing={
+            row.pinnable && edit && 'pieceName' in row.step ? (
+              <PinToggle pieceName={row.step.pieceName} edit={edit} />
+            ) : undefined
+          }
+        />
+      );
     case 'pinned':
       if (!edit) {
         return null;
@@ -249,6 +262,7 @@ const ExploreEditList = ({
             pinnedPieces: edit.pinnedPieces,
           }),
           showSource: true,
+          pinnable: false,
           pinnedPieces: edit.pinnedPieces,
           startsList: false,
         }),
@@ -561,6 +575,44 @@ const EditControls = ({
   </>
 );
 
+const PinToggle = ({
+  pieceName,
+  edit,
+}: {
+  pieceName: string;
+  edit: PieceSelectorListEdit;
+}) => {
+  const pinned = edit.pinnedPieces.includes(pieceName);
+  const label = pinned ? t('Unpin') : t('Pin');
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={label}
+          onClick={() =>
+            edit.setPinnedPieces((prev) =>
+              prev.includes(pieceName)
+                ? prev.filter((item) => item !== pieceName)
+                : [...prev, pieceName],
+            )
+          }
+          className={cn(
+            'size-6 rounded-md hover:bg-gray-4',
+            pinned
+              ? 'text-accent-11 hover:text-accent-11'
+              : 'text-gray-9 hover:text-gray-11',
+          )}
+        >
+          <PinIcon className={cn(pinned && 'fill-current')} />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+};
+
 const DragHandle = () => (
   <SortableDragHandle
     variant="ghost"
@@ -635,11 +687,13 @@ function addSection({
 function groupedRows({
   groups,
   showSource,
+  pinnable,
   pinnedPieces,
   startsList,
 }: {
   groups: CategorizedStepMetadataWithSuggestions[];
   showSource: boolean;
+  pinnable: boolean;
   pinnedPieces: string[];
   startsList: boolean;
 }): ListRow[] {
@@ -656,6 +710,7 @@ function groupedRows({
         kind: 'piece',
         id: `${group.title}:${stepUtils.getStepKey(step)}`,
         step,
+        pinnable,
       }),
     ),
   ]);
@@ -673,7 +728,7 @@ function groupSource({
     group.metadata.every((step) =>
       pinnedPieces.includes(stepUtils.getStepKey(step)),
     );
-  return onlyPinnedPieces ? 'pinned' : 'automatic';
+  return onlyPinnedPieces ? 'pinned' : 'readOnly';
 }
 
 function pinnedRows(edit: PieceSelectorListEdit): ListRow[] {
@@ -721,7 +776,12 @@ type ListRow =
       source: GroupSource | null;
       first: boolean;
     }
-  | { kind: 'piece'; id: string; step: StepMetadataWithSuggestions }
+  | {
+      kind: 'piece';
+      id: string;
+      step: StepMetadataWithSuggestions;
+      pinnable: boolean;
+    }
   | {
       kind: 'pinned';
       id: string;
@@ -730,7 +790,7 @@ type ListRow =
     }
   | { kind: 'pin-a-piece'; id: string };
 
-type GroupSource = 'automatic' | 'pinned';
+type GroupSource = 'pinned' | 'readOnly';
 
 type RowProps = {
   selectedKey: string | null;
